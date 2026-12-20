@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Tests for ais.tag_block."""
 
+import datetime
 import unittest
 
 from ais import tag_block
@@ -61,21 +62,30 @@ class TagTestCase(unittest.TestCase):
 class TagBlockTest(TagTestCase):
 
   def testAdsWithoutTime(self):
-    line = (r'\n:449592,s:r08ACERDC,c:1434585600*27\$'
-            'ANADS,L3 AIS ID,,A,4,I,N*02')
+    # The receiver's TAG timestamp is independent of the optional ADS time.
+    cases = (
+        (r'\n:449591,s:r08ACERDC,c:1434585599*27\$ANADS,L3 AIS ID,235959.50,A,4,I,N*28',
+         datetime.time(23, 59, 59, 500000), 1434585599),
+        (r'\n:449592,s:r08ACERDC,c:1434585600*27\$ANADS,L3 AIS ID,,A,4,I,N*02',
+         None, 1434585600),
+        (r'\n:449593,s:r08ACERDC,c:1434585601*27\$ANADS,L3 AIS ID,000000.00,A,4,I,N*2C',
+         datetime.time(0, 0), 1434585601),
+    )
     queue = tag_block.TagQueue()
-    queue.put(line, 4009)
-    message = queue.get()
-    self.assertEqual(message['decoded']['message'], 'ADS')
-    self.assertIsNone(message['decoded']['when'])
-    self.assertEqual(message['times'], [1434585600])
-    self.assertEqual(message['lines'], [line])
-    self.assertTrue(queue.empty())
+    for number, (line, when, timestamp) in enumerate(cases, 4008):
+      with self.subTest(line=line):
+        queue.put(line, number)
+        message = queue.get_nowait()
+        self.assertEqual(message['decoded']['message'], 'ADS')
+        self.assertEqual(message['decoded']['when'], when)
+        self.assertEqual(message['times'], [timestamp])
+        self.assertEqual(message['line_nums'], [number])
+        self.assertEqual(message['lines'], [line])
+        self.assertTrue(queue.empty())
 
     following = SINGLE_LINE_MESSAGES.splitlines()[2]
-    queue.put(following, 4010)
-    message = queue.get()
-    self.assertEqual(message['decoded']['id'], 1)
+    queue.put(following, 4011)
+    self.assertEqual(queue.get_nowait()['decoded']['id'], 1)
     self.assertTrue(queue.empty())
 
   def testFractionalTime(self):
