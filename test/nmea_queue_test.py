@@ -131,6 +131,34 @@ class NmeaQueueTest(unittest.TestCase):
              'vdm': '!AIVDM,1,1,,B,23?up2001gGRju>Ap:;R2APP08:c,0*0E'}]}
     )
 
+  def testSingleSentenceGroupBetweenFragments(self):
+    # Give the recorded position report its own one-sentence TAG group.
+    first = (r'\g:1-2-4372,s:rORBCOMM109,c:1426032000,T:2015-03-11 00.00.00*32'
+             r'\!AIVDM,2,1,2,B,576u>F02>hOUI8AGR20tt<j104p4l62222'
+             '222216H14@@Hoe0JPEDp1TQH88,0*16')
+    single = (r'\g:1-1-17,n:80677,s:b003669952,c:1428884269*5D'
+              r'\!SAVDM,1,1,,B,K8VSqb9LdU28WP8<,0*17')
+    last = (r'\g:2-2-4372,s:rORBCOMM109,c:1426032000,T:2015-03-11 00.00.00*31'
+            r'\!AIVDM,2,2,2,B,88888888880,2*25')
+
+    queue = nmea_queue.NmeaQueue()
+    queue.put(first)
+    self.assertTrue(queue.empty())
+    queue.put(single)
+    position = queue.GetOrNone()
+    self.assertIsNotNone(position)
+    self.assertEqual(position['decoded']['id'], 27)
+    self.assertEqual(position['line_nums'], [2])
+    self.assertEqual(position['times'], [1428884269])
+
+    queue.put(last)
+    voyage = queue.GetOrNone()
+    self.assertIsNotNone(voyage)
+    self.assertEqual(voyage['decoded']['id'], 5)
+    self.assertEqual(voyage['line_nums'], [1, 3])
+    self.assertEqual(voyage['lines'], [first, last])
+    self.assertTrue(queue.empty())
+
   def testTagBlockLines(self):
     queue = nmea_queue.NmeaQueue()
     lines = [line for line in TAG_BLOCK.split('\n') if ',' in line]
